@@ -133,8 +133,7 @@ class music_cog(commands.Cog):
         else:
             await ctx.voice_client.move_to(voice_channel)
 
-    async def add_songs(self, ctx, args, is_insert):
-        query = " ".join(args)
+    async def add_songs(self, ctx, query, is_insert):
         server_id = ctx.message.guild.id
         voice_channel = None
         self.last_action[server_id] = { "time": time.time(), "ctx": ctx }
@@ -185,13 +184,13 @@ class music_cog(commands.Cog):
 
     # play song in the voice channel of the command sender, append at the end of the music queue
     @commands.command()
-    async def play(self, ctx, *args):
-        await self.add_songs(ctx, args, is_insert=False)
+    async def play(self, ctx, *, query):
+        await self.add_songs(ctx, query, is_insert=False)
 
     # play song in the voice channel of the command sender, insert at the front of the music queue
     @commands.command()
-    async def insert(self, ctx, *args):
-        await self.add_songs(ctx, args, is_insert=True)
+    async def insert(self, ctx, *, query):
+        await self.add_songs(ctx, query, is_insert=True)
 
     # show the song queue
     @commands.command()

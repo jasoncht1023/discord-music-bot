@@ -3,7 +3,10 @@ import asyncio
 from discord.ext import commands
 import os
 
-bot = commands.Bot(command_prefix='!', intents = discord.Intents.all())
+bot = commands.Bot(
+    command_prefix = '!', 
+    intents = discord.Intents.all()
+)
 token = ""
 with open("token.txt") as file:
     token = file.read()
@@ -15,6 +18,12 @@ async def on_ready():
 @bot.event
 async def on_error(event, *args):
     print(f'Error in {event}: {args}')
+
+@bot.event
+async def on_command_error(ctx, error):
+    attempted_cmd = ctx.message.content.split()[0]
+    print(f"[Debug] Unrecognized command attempted: {attempted_cmd}")
+    print(f"[Debug] {error}")
 
 @bot.command()
 async def bothelp(ctx):
