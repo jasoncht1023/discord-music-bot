@@ -17,7 +17,7 @@ class music_cog(commands.Cog):
             "youtube_include_dash_manifest": False, 
             "extractor_args": {
                 "youtube": {
-                    "player_client": ["android_vr", "web_safari", "web"],
+                    "player_client": ["default"],
                     "skip": ["dash", "hls"],
                     "formats": "missing_pot"
                 }
