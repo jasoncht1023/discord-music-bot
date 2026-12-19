@@ -4,4 +4,6 @@
 /cogs/__pycache__
 token.txt
 yt_cookies.txt
-.venv
+venv
+/scripts/musicbot.pid
+/logs

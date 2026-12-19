@@ -2,10 +2,26 @@ import discord
 import asyncio
 from discord.ext import commands
 from yt_dlp import YoutubeDL
+import logging
 import time
 import random
 
-class music_cog(commands.Cog):
+logger = logging.getLogger(__name__)
+
+class YtDlpLogger:
+    def debug(self, message):
+        if message.startswith("[debug]"):
+            logger.debug("%s", message)
+        else:
+            logger.info("%s", message)
+
+    def warning(self, message):
+        logger.warning("%s", message)
+
+    def error(self, message):
+        logger.error("%s", message)
+
+class MusicCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.current_song = {}                              # stores the song currently playing in all servers
@@ -24,7 +40,8 @@ class music_cog(commands.Cog):
             },
             "noplaylist": False,
             "default_search": "auto",
-            "skip_download": True
+            "skip_download": True,
+            "logger": YtDlpLogger()
         }
         self.FFMPEG_OPTIONS = {
             "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5", 
@@ -54,7 +71,7 @@ class music_cog(commands.Cog):
                 
     @commands.Cog.listener()
     async def on_ready(self):
-        print("Loaded music_cog.py")
+        logger.info("Loaded MusicCog")
     
     # delete all states associated to the server when being disconnected from voice channel
     @commands.Cog.listener()
@@ -78,6 +95,7 @@ class music_cog(commands.Cog):
                 info = ydl.extract_info(query, download=False)
                 entries = info.get("entries", [info])
             except Exception:
+                logger.exception("yt-dlp extraction failed")
                 return []
         songs = []
         for entry in entries:
@@ -90,21 +108,41 @@ class music_cog(commands.Cog):
             })
         return songs
 
+    def _after_playback(self, vc, server_id, error):
+        if error is not None:
+            logger.error("Audio playback callback failed (guild_id=%s): %s", server_id, error)
+        self.bot.loop.call_soon_threadsafe(self.play_next, vc, server_id)
+
     # play the next song in the queue when the current song is finished
     # play the current song when it is looping instead of the next song in the queue
     def play_next(self, vc, server_id):
+        if (server_id not in self.last_action
+            or server_id not in self.server_status
+            or server_id not in self.music_queue
+        ):
+            logger.info("Ignoring playback callback after guild state was cleared (guild_id=%s)", server_id)
+            return
+        logger.debug("Advancing playback (guild_id=%s)", server_id)
         self.last_action[server_id]["time"] = time.time()
         if (self.server_status[server_id]["is_looping"] == True):
             self.server_status[server_id]["is_playing"] = True
             m_url = self.current_song[server_id][0]['source']
-            vc.play(discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS), after=lambda e: self.play_next(vc, server_id))
+            logger.info("Looping track (guild_id=%s, title=%r)", server_id, self.current_song[server_id][0]["title"])
+            vc.play(
+                discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS),
+                after=lambda e: self._after_playback(vc, server_id, e)
+            )
         elif (len(self.music_queue[server_id]) > 0):                                              # play the next song in the queue when queue is not empty
             self.server_status[server_id]["is_playing"] = True
             m_url = self.music_queue[server_id][0][0]['source']
+            logger.info("Starting queued track (guild_id=%s, title=%r)", server_id, self.music_queue[server_id][0][0]["title"])
             message = f"Now playing: [{self.music_queue[server_id][0][0]['title']}]({self.music_queue[server_id][0][0]['yt_url']})"
             self.bot.loop.create_task(self.music_queue[server_id][0][2].send(embed=discord.Embed(description=message)))      # show the next song that is going to play
             self.current_song[server_id] = self.music_queue[server_id].pop(0)
-            vc.play(discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS), after=lambda e: self.play_next(vc, server_id))
+            vc.play(
+                discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS),
+                after=lambda e: self._after_playback(vc, server_id, e)
+            )
         else:
             self.server_status[server_id]["is_playing"] = False
 
@@ -113,10 +151,14 @@ class music_cog(commands.Cog):
         if (len(self.music_queue[server_id]) > 0):
             self.server_status[server_id]["is_playing"] = True
             m_url = self.music_queue[server_id][0][0]['source']
+            logger.info("Starting track (guild_id=%s, title=%r)", server_id, self.music_queue[server_id][0][0]["title"])
             message = f"Now playing: [{self.music_queue[server_id][0][0]['title']}]({self.music_queue[server_id][0][0]['yt_url']})"
             await self.music_queue[server_id][0][2].send(embed=discord.Embed(description=message))       # show the next song that is going to play
             self.current_song[server_id] = self.music_queue[server_id].pop(0)
-            vc.play(discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS), after=lambda e: self.play_next(vc, server_id)) # initiate to play the next song when the current song is finished
+            vc.play(
+                discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS),
+                after=lambda e: self._after_playback(vc, server_id, e)
+            )
         else:
             self.server_status[server_id]["is_playing"] = False
 
@@ -287,20 +329,5 @@ class music_cog(commands.Cog):
             ctx.voice_client.stop()
             await ctx.voice_client.disconnect()
 
-    # warning: this function will expose your ip address, only use it in trusted servers
-    # generate a downloadable audio file source
-    @commands.command()
-    async def download(self, ctx, *args):                                                         
-        query = " ".join(args)
-        info = self.search_yt(query)
-        message = f"Song: {info['title']}. [Click me to download]({info['source']})\nType !downloadhelp to check how to download the song."
-        await ctx.send(embed=discord.Embed(description=message))
-
-    # guide to download the audio file using the 'download' command
-    @commands.command()
-    async def downloadhelp(self, ctx):
-        message = "Steps to download audio:\nStep 1: Type !download <song> to generate a hyperlink\nStep 2: Click the hyperlink and open the audio source in browser\nStep 3: Press Ctrl+S\nStep 4: Change the file extension to .mp3 and the file type to \"All Files\"\nStep 5: Click Save"
-        await ctx.send(embed=discord.Embed(description=message))
-
 async def setup(bot):
-    await bot.add_cog(music_cog(bot))
+    await bot.add_cog(MusicCog(bot))

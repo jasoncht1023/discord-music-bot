@@ -17,5 +17,11 @@ A discord music bot to stream youtube audio in the discord servers. Host your ow
 - Setup:
 	- Clone or download the repository
 	- Create a "token.txt" file in the root folder and paste your discord bot token in the file
-	- Export your YouTube login cookies from chrome in Netscape format, rename it to `yt_cookies.txt` and paste it in the root folder [(Reference)](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)
-	- Run "python musicbot.py" in the terminal
+	- Create the environment with `python3 -m venv venv` and install dependencies with `venv/bin/pip install -r requirements.txt`
+	- Start the bot by `venv/bin/python musicbot.py`
+	- On Linux, you can run `bash scripts/start_bot.sh` to start the bot in the background and run `bash scripts/stop_bot.sh` to stop it
+
+### Logging:
+- Application and yt-dlp logs are written to the console and `logs/musicbot.log` with timestamps.
+- The log file rotates at 512 MB and keeps up to three backups.
+- FFmpeg writes its own diagnostics directly to stderr. Those lines are not formatted by Python's logger but will go to `/logs/bot-console.log` if the bot is started using `start_bot.sh`
