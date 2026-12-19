@@ -6,6 +6,7 @@ import io
 import logging
 import time
 import random
+import shlex
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,8 @@ class MusicCog(commands.Cog):
             songs.append({
                 "source": entry["url"],
                 "title": entry["title"],
-                "yt_url": entry["webpage_url"]
+                "yt_url": entry["webpage_url"],
+                "http_headers": entry.get("http_headers", {})
             })
         return songs
 
@@ -147,11 +149,15 @@ class MusicCog(commands.Cog):
             logger.error("Audio playback callback failed (guild_id=%s): %s", server_id, error)
         self.bot.loop.call_soon_threadsafe(self.play_next, vc, server_id)
 
-    def create_audio_source(self, url):
+    def create_audio_source(self, url, http_headers=None):
+        ffmpeg_options = self.FFMPEG_OPTIONS.copy()
+        if http_headers:
+            headers = "".join(f"{name}: {value}\r\n" for name, value in http_headers.items())
+            ffmpeg_options["before_options"] += f" -headers {shlex.quote(headers)}"
         return discord.FFmpegPCMAudio(
             url,
             stderr=FFmpegLogWriter(),
-            **self.FFMPEG_OPTIONS
+            **ffmpeg_options
         )
 
     # play the next song in the queue when the current song is finished
@@ -167,10 +173,11 @@ class MusicCog(commands.Cog):
         self.last_action[server_id]["time"] = time.time()
         if (self.server_status[server_id]["is_looping"] == True):
             self.server_status[server_id]["is_playing"] = True
-            m_url = self.current_song[server_id][0]['source']
+            song = self.current_song[server_id][0]
+            m_url = song["source"]
             logger.info("Looping track (guild_id=%s, title=%r)", server_id, self.current_song[server_id][0]["title"])
             vc.play(
-                self.create_audio_source(m_url),
+                self.create_audio_source(m_url, song.get("http_headers")),
                 after=lambda e: self._after_playback(vc, server_id, e)
             )
         elif (len(self.music_queue[server_id]) > 0):                                              # play the next song in the queue when queue is not empty
@@ -181,7 +188,10 @@ class MusicCog(commands.Cog):
             self.bot.loop.create_task(self.music_queue[server_id][0][2].send(embed=discord.Embed(description=message)))      # show the next song that is going to play
             self.current_song[server_id] = self.music_queue[server_id].pop(0)
             vc.play(
-                self.create_audio_source(m_url),
+                self.create_audio_source(
+                    m_url,
+                    self.current_song[server_id][0].get("http_headers"),
+                ),
                 after=lambda e: self._after_playback(vc, server_id, e)
             )
         else:
@@ -197,7 +207,10 @@ class MusicCog(commands.Cog):
             await self.music_queue[server_id][0][2].send(embed=discord.Embed(description=message))       # show the next song that is going to play
             self.current_song[server_id] = self.music_queue[server_id].pop(0)
             vc.play(
-                self.create_audio_source(m_url),
+                self.create_audio_source(
+                    m_url,
+                    self.current_song[server_id][0].get("http_headers"),
+                ),
                 after=lambda e: self._after_playback(vc, server_id, e)
             )
         else:
