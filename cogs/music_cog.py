@@ -2,11 +2,45 @@ import discord
 import asyncio
 from discord.ext import commands
 from yt_dlp import YoutubeDL
+import io
 import logging
 import time
 import random
 
 logger = logging.getLogger(__name__)
+
+class FFmpegLogWriter(io.RawIOBase):
+    def __init__(self):
+        self._buffer = bytearray()
+
+    def writable(self):
+        return True
+
+    def write(self, data):
+        self._buffer.extend(data)
+        while True:
+            line_end = self._buffer.find(b"\n")
+            if line_end < 0:
+                break
+            line = bytes(self._buffer[:line_end]).rstrip(b"\r").decode("utf-8", errors="replace")
+            del self._buffer[:line_end + 1]
+            self.log_line(line)
+
+        if len(self._buffer) > 8192:
+            self.log_line(bytes(self._buffer).decode("utf-8", errors="replace"))
+            self._buffer.clear()
+        return len(data)
+
+    def flush(self):
+        if self._buffer:
+            self.log_line(bytes(self._buffer).decode("utf-8", errors="replace"))
+            self._buffer.clear()
+
+    def log_line(self, line):
+        if not line.strip():
+            return
+        level = logging.ERROR if "error" in line.casefold() or "failed" in line.casefold() else logging.WARNING
+        logger.log(level, "FFmpeg: %s", line)
 
 class YtDlpLogger:
     def debug(self, message):
@@ -113,6 +147,13 @@ class MusicCog(commands.Cog):
             logger.error("Audio playback callback failed (guild_id=%s): %s", server_id, error)
         self.bot.loop.call_soon_threadsafe(self.play_next, vc, server_id)
 
+    def create_audio_source(self, url):
+        return discord.FFmpegPCMAudio(
+            url,
+            stderr=FFmpegLogWriter(),
+            **self.FFMPEG_OPTIONS
+        )
+
     # play the next song in the queue when the current song is finished
     # play the current song when it is looping instead of the next song in the queue
     def play_next(self, vc, server_id):
@@ -129,7 +170,7 @@ class MusicCog(commands.Cog):
             m_url = self.current_song[server_id][0]['source']
             logger.info("Looping track (guild_id=%s, title=%r)", server_id, self.current_song[server_id][0]["title"])
             vc.play(
-                discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS),
+                self.create_audio_source(m_url),
                 after=lambda e: self._after_playback(vc, server_id, e)
             )
         elif (len(self.music_queue[server_id]) > 0):                                              # play the next song in the queue when queue is not empty
@@ -140,7 +181,7 @@ class MusicCog(commands.Cog):
             self.bot.loop.create_task(self.music_queue[server_id][0][2].send(embed=discord.Embed(description=message)))      # show the next song that is going to play
             self.current_song[server_id] = self.music_queue[server_id].pop(0)
             vc.play(
-                discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS),
+                self.create_audio_source(m_url),
                 after=lambda e: self._after_playback(vc, server_id, e)
             )
         else:
@@ -156,7 +197,7 @@ class MusicCog(commands.Cog):
             await self.music_queue[server_id][0][2].send(embed=discord.Embed(description=message))       # show the next song that is going to play
             self.current_song[server_id] = self.music_queue[server_id].pop(0)
             vc.play(
-                discord.FFmpegPCMAudio(m_url, **self.FFMPEG_OPTIONS),
+                self.create_audio_source(m_url),
                 after=lambda e: self._after_playback(vc, server_id, e)
             )
         else:

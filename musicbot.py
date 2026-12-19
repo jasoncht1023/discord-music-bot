@@ -6,22 +6,27 @@ from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 
-log_dir = Path(__file__).resolve().parent / "logs"
-log_dir.mkdir(exist_ok=True)
+WRITE_LOG_TO_FILE = os.environ.get("WRITE_LOG_TO_FILE", "").strip().lower() == "true"
+
+if WRITE_LOG_TO_FILE:
+    log_dir = Path(__file__).resolve().parent / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_handlers = [
+        RotatingFileHandler(
+            log_dir / "musicbot.log",
+            maxBytes=512 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8"
+        )
+    ]
+else:
+    log_handlers = [logging.StreamHandler()]
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
-    handlers=[
-        logging.StreamHandler(),
-        RotatingFileHandler(
-            log_dir / "musicbot.log",
-            maxBytes=512 * 1024 * 1024,
-            backupCount=3,
-            encoding="utf-8",
-        )
-    ]
+    handlers=log_handlers
 )
 logger = logging.getLogger(__name__)
 
@@ -69,5 +74,9 @@ async def main():
         await load()
         await bot.start(token)
 
-asyncio.run(main())
+try:
+    asyncio.run(main())
+except Exception:
+    logger.exception("Bot terminated with an unhandled exception")
+    raise
 

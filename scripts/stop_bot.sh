@@ -30,7 +30,7 @@ if [[ "$process_args" != *"$ROOT_DIR/musicbot.py"* ]]; then
     exit 1
 fi
 
-if ! kill -INT "$bot_pid" 2>/dev/null; then
+if ! kill -TERM "$bot_pid" 2>/dev/null; then
     if ! kill -0 "$bot_pid" 2>/dev/null; then
         rm -f "$PID_FILE"
         echo "Music bot already stopped. Removed stale PID file."
