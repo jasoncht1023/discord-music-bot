@@ -20,6 +20,7 @@ A discord music bot to stream youtube audio in the discord servers. Host your ow
 	- Create the environment with `python3 -m venv venv` and install dependencies with `venv/bin/pip install -r requirements.txt`
 	- Start the bot by `venv/bin/python musicbot.py`
 	- On Linux, you can run `bash scripts/start_bot.sh` to start the bot in the background and run `bash scripts/stop_bot.sh` to stop it
+	- After changing pinned versions in `requirements.txt`, stop the bot and run `bash scripts/upgrade_dependencies.sh`
 
 ### Logging:
 - By default, application, yt-dlp, and FFmpeg logs go to the console. `scripts/start_bot.sh` sets `WRITE_LOG_TO_FILE=true` to select file logging and create `logs/` if needed.
