@@ -21,6 +21,7 @@ A discord music bot to stream youtube audio in the discord servers. Host your ow
 	- Start the bot by `venv/bin/python musicbot.py`
 	- On Linux, you can run `bash scripts/start_bot.sh` to start the bot in the background and run `bash scripts/stop_bot.sh` to stop it
 	- After changing pinned versions in `requirements.txt`, stop the bot and run `bash scripts/upgrade_dependencies.sh`
+	- If YouTube returns HTTP 403 before a track starts, the bot refreshes the stream URL and retries once by default. Set `MUSICBOT_403_RETRIES` to change the number of additional attempts (`0` disables retries), for example `MUSICBOT_403_RETRIES=2 bash scripts/start_bot.sh`. The bot checks alternate formats only on a retry.
 
 ### Logging:
 - By default, application, yt-dlp, and FFmpeg logs go to the console. `scripts/start_bot.sh` sets `WRITE_LOG_TO_FILE=true` to select file logging and create `logs/` if needed.
